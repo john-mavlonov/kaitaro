@@ -1,0 +1,4 @@
+/.lab/
+*.zip
+*.so
+__pycache__/

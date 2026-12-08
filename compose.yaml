@@ -1,0 +1,32 @@
+services:
+  tracker:
+    image: php:7.1-cli
+    platform: linux/amd64
+    network_mode: none
+    user: "65534:65534"
+    working_dir: /app
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /app/var/log:rw,noexec,nosuid,nodev,size=32m
+      - /app/var/cache:rw,noexec,nosuid,nodev,size=32m
+    volumes:
+      - type: bind
+        source: ./.lab/app
+        target: /app
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.lab/ioncube_loader_lin_7.1.so
+        target: /loader.so
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./router.php:/lab-router.php:ro
+    command: ["php", "-d", "zend_extension=/loader.so", "-d", "log_errors=1", "-d", "error_log=/dev/stderr", "-S", "127.0.0.1:8080", "/lab-router.php"]
