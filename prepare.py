@@ -1,5 +1,6 @@
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path, PurePosixPath
 import secrets
@@ -8,17 +9,17 @@ import stat
 import tempfile
 import zipfile
 
-PREFIX = "Kaitaro/Новая папка (3)/"
+PACKAGE = "Kaitaro/Keitaro TDS 8/Keitaro_8.3.6_fix.zip"
 EXPECTED = "5816ff6f198ea53d49069c023253ab0a56954a60dd36d5143d92d42602c5746d"
 EXCLUDED = (
-    "lander", "var/cache", "var/log", "var/license", "var/install.lock",
+    "lander", "var/cache", "var/log", "var/license", "var/install.lock", "database.sql",
     "application/config/config.ini.php", "run", "install.php", "Инструкция.txt",
 )
 
 def prepare(archive):
-    work = Path(__file__).resolve().parent / ".lab"
+    work = Path(__file__).resolve().parent / ".lab-v8"
     if work.exists():
-        raise SystemExit("Move the existing .lab directory before preparing a clean copy.")
+        raise SystemExit("Move the existing .lab-v8 directory before preparing a clean copy.")
     with archive.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if digest != EXPECTED:
@@ -29,11 +30,13 @@ def prepare(archive):
         stage = Path(temp) / "stage"
         app = stage / "app"
         app.mkdir(parents=True)
-        with zipfile.ZipFile(archive) as source:
+        with zipfile.ZipFile(archive) as outer:
+            package = outer.read(PACKAGE)
+        with zipfile.ZipFile(io.BytesIO(package)) as source:
             for entry in source.infolist():
-                if entry.is_dir() or not entry.filename.startswith(PREFIX):
+                if entry.is_dir():
                     continue
-                relative = entry.filename[len(PREFIX):]
+                relative = entry.filename
                 path = PurePosixPath(relative)
                 if (path.is_absolute() or ".." in path.parts or "\\" in relative
                         or path in seen or stat.S_ISLNK(entry.external_attr >> 16)):
@@ -46,7 +49,7 @@ def prepare(archive):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 with source.open(entry) as reader, dest.open("xb") as writer:
                     shutil.copyfileobj(reader, writer)
-        if "'9.12.15'" not in (app / "version.php").read_text():
+        if "'8.3.6'" not in (app / "version.php").read_text():
             raise SystemExit("Unexpected tracker version.")
         config = app / "application/config/config.ini.php"
         template = config.with_name("config.ini.sample").read_text()
@@ -58,8 +61,15 @@ def prepare(archive):
         for key, value in replacements.items():
             template = template.replace(f"#{key}#", value)
         config.write_text(template)
-        manifest = {"archive_sha256": digest, "excluded": sorted(removed)}
-        (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+        for directory in ("cache", "log"):
+            (app / "var" / directory).mkdir(parents=True, exist_ok=True)
+        manifest = {
+            "version": "8.3.6",
+            "archive_sha256": digest,
+            "package_sha256": hashlib.sha256(package).hexdigest(),
+            "excluded": sorted(removed),
+        }
+        (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
         stage.rename(work)
     print(f"Prepared {len(seen) - len(removed)} files. Excluded {len(removed)}.")
 

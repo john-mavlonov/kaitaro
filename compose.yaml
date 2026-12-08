@@ -1,3 +1,4 @@
+name: kaitaro-v8
 services:
   tracker:
     image: php:7.1-cli
@@ -17,16 +18,17 @@ services:
       - /app/var/cache:rw,noexec,nosuid,nodev,size=32m
     volumes:
       - type: bind
-        source: ./.lab/app
+        source: ./.lab-v8/app
         target: /app
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ./.lab/ioncube_loader_lin_7.1.so
+        source: ./.lab-v8/ioncube_loader_lin_7.1.so
         target: /loader.so
         read_only: true
         bind:
           create_host_path: false
       - ./router.php:/lab-router.php:ro
+      - ./probe.php:/lab-probe.php:ro
     command: ["php", "-d", "zend_extension=/loader.so", "-d", "log_errors=1", "-d", "error_log=/dev/stderr", "-S", "127.0.0.1:8080", "/lab-router.php"]

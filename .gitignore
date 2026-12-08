@@ -2,3 +2,4 @@
 *.zip
 *.so
 __pycache__/
+/.lab-v8/

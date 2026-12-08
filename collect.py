@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parent
 def collect(paths):
     with tempfile.TemporaryDirectory() as temp:
         report = Path(temp)
-        def record(name, arguments, script=None):
+        def record(name, arguments):
             output = subprocess.run(
-                ["docker", "compose", *arguments], cwd=ROOT, input=script,
+                ["docker", "compose", *arguments], cwd=ROOT,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20,
             )
             (report / name).write_bytes(
@@ -21,19 +21,18 @@ def collect(paths):
             )
         record("containers.txt", ["ps", "-a"])
         record("php.txt", ["exec", "-T", "tracker", "php", "-d", "zend_extension=/loader.so", "-v"])
-        probe = (ROOT / "probe.php").read_bytes()
         for idx, path in enumerate(paths):
             for profile, agent in (
                 ("desktop", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0"),
                 ("mobile", "Mozilla/5.0 (Linux; Android 13) Chrome/120.0 Mobile"),
             ):
                 record(f"response-{idx}-{profile}.txt",
-                       ["exec", "-T", "tracker", "php", "/dev/stdin", path, agent], probe)
+                       ["exec", "-T", "tracker", "php", "/lab-probe.php", path, agent])
         record("container.log", ["logs", "--no-color", "--tail", "2000", "tracker"])
         log_dir = report / "app-logs"
         subprocess.run(["docker", "compose", "cp", "tracker:/app/var/log", str(log_dir)],
                        cwd=ROOT, check=False, timeout=20)
-        manifest = ROOT / ".lab/manifest.json"
+        manifest = ROOT / ".lab-v8/manifest.json"
         if manifest.is_file():
             shutil.copyfile(manifest, report / "manifest.json")
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
